@@ -10,6 +10,28 @@ import { uploadToCloudinary } from "../libs/cloudinary";
 import * as clientRepository from "../repositories/client.repository";
 import * as progressImageRepository from "../repositories/progressImage.repository";
 
+function parseCreatedAt(value: unknown, fallback: Date): Date {
+  if (value === undefined || value === null || String(value).trim() === "") {
+    return fallback;
+  }
+
+  const raw = String(value).trim();
+  const day = raw.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+    throw Object.assign(new Error("createdAt debe ser una fecha válida (YYYY-MM-DD)"), {
+      status: 400,
+    });
+  }
+
+  const date = new Date(`${day}T12:00:00.000Z`);
+  if (Number.isNaN(date.getTime())) {
+    throw Object.assign(new Error("createdAt debe ser una fecha válida (YYYY-MM-DD)"), {
+      status: 400,
+    });
+  }
+  return date;
+}
+
 function parsePose(value: unknown): ProgressImagePose {
   if (value === undefined || value === null || String(value).trim() === "") {
     return DEFAULT_PROGRESS_IMAGE_POSE;
@@ -73,6 +95,7 @@ export async function uploadProgressImage(
   clientId: string,
   file: Express.Multer.File,
   poseInput?: unknown,
+  createdAtInput?: unknown,
 ) {
   if (!clientId?.trim()) {
     cleanTempFile(file?.path);
@@ -96,13 +119,66 @@ export async function uploadProgressImage(
   }
 
   const now = new Date();
+  const takenAt = parseCreatedAt(createdAtInput, now);
   return progressImageRepository.insertImage({
     clientId,
     image: secureUrl,
     pose: parsePose(poseInput),
-    createdAt: now,
+    date: takenAt.toISOString().slice(0, 10),
+    createdAt: takenAt,
     updatedAt: now,
   });
+}
+
+export async function updateProgressImage(
+  id: string,
+  input: { pose?: unknown; file?: Express.Multer.File; createdAt?: unknown },
+) {
+  const current = await getImageById(id);
+  const hasPose = input.pose != null && String(input.pose).trim() !== "";
+  const hasDate = input.createdAt != null && String(input.createdAt).trim() !== "";
+  if (!input.file && !hasPose && !hasDate) {
+    return current;
+  }
+
+  const patch: {
+    image?: string;
+    pose?: ProgressImagePose;
+    date?: string;
+    createdAt?: Date;
+    updatedAt: Date;
+  } = { updatedAt: new Date() };
+
+  if (hasPose) {
+    patch.pose = parsePose(input.pose);
+  }
+
+  if (hasDate) {
+    const takenAt = parseCreatedAt(input.createdAt, current.createdAt);
+    patch.createdAt = takenAt;
+    patch.date = takenAt.toISOString().slice(0, 10);
+  }
+
+  if (input.file) {
+    const secureUrl = await uploadToCloudinary(input.file).catch((err: unknown) => {
+      cleanTempFile(input.file?.path);
+      throw Object.assign(
+        new Error(`Error al subir la imagen: ${err instanceof Error ? err.message : err}`),
+        { status: 502 },
+      );
+    });
+    cleanTempFile(input.file.path);
+    if (!secureUrl) {
+      throw Object.assign(new Error("Cloudinary no devolvió una URL"), { status: 502 });
+    }
+    patch.image = secureUrl;
+  }
+
+  const updated = await progressImageRepository.updateImageById(id, patch);
+  if (!updated) {
+    throw Object.assign(new Error("Imagen no encontrada"), { status: 404 });
+  }
+  return withDefaultPose(updated);
 }
 
 export async function deleteProgressImage(id: string) {

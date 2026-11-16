@@ -46,7 +46,7 @@ export async function getImage(req: Request, res: Response, next: NextFunction) 
 
 /**
  * POST /api/progress-images
- * Body: multipart/form-data con "image" (archivo), "clientId" y opcionalmente "pose"
+ * Body: multipart/form-data con "image" (archivo), "clientId" y opcionalmente "pose" y "createdAt"
  */
 export async function uploadImage(req: Request, res: Response, next: NextFunction) {
   try {
@@ -60,8 +60,41 @@ export async function uploadImage(req: Request, res: Response, next: NextFunctio
       return res.status(400).json({ message: "clientId es obligatorio" });
     }
 
-    const image = await progressImageService.uploadProgressImage(clientId, file, req.body?.pose);
+    const image = await progressImageService.uploadProgressImage(
+      clientId,
+      file,
+      req.body?.pose,
+      req.body?.createdAt ?? req.body?.date,
+    );
     res.status(201).json(image);
+  } catch (err) {
+    sendServiceError(err, res, next);
+  }
+}
+
+/**
+ * PUT /api/progress-images/:id
+ * Body: multipart/form-data con "pose", "image" y/o "createdAt"
+ */
+export async function updateImage(req: Request, res: Response, next: NextFunction) {
+  try {
+    const pose = typeof req.body?.pose === "string" ? req.body.pose : undefined;
+    const createdAt =
+      typeof req.body?.createdAt === "string"
+        ? req.body.createdAt
+        : typeof req.body?.date === "string"
+          ? req.body.date
+          : undefined;
+    if (!req.file && (pose == null || pose.trim() === "") && (createdAt == null || createdAt.trim() === "")) {
+      return res.status(400).json({ message: "Indica el tipo de imagen, una nueva foto o la fecha" });
+    }
+
+    const image = await progressImageService.updateProgressImage(req.params.id as string, {
+      pose,
+      file: req.file,
+      createdAt,
+    });
+    res.json(image);
   } catch (err) {
     sendServiceError(err, res, next);
   }

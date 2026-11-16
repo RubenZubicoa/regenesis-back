@@ -14,9 +14,13 @@ export interface ProgressImage {
   image: string;
   /** Orientación de la foto. Si no se indica, se asume "De frente". */
   pose?: ProgressImagePose;
+  /** Día en que se tomó la foto (YYYY-MM-DD). */
+  date?: string;
   createdAt: Date;
   updatedAt: Date;
 }
 
 export type CreateProgressImageInput = Omit<ProgressImage, "_id">;
-export type UpdateProgressImageInput = Partial<Pick<ProgressImage, "image" | "pose" | "updatedAt">>;
+export type UpdateProgressImageInput = Partial<
+  Pick<ProgressImage, "image" | "pose" | "date" | "createdAt" | "updatedAt">
+>;

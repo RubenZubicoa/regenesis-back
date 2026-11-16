@@ -19,6 +19,7 @@ function handleUpload(req: Request, res: Response, next: NextFunction) {
 progressImageRoutes.get("/", progressImageController.listImages);
 progressImageRoutes.get("/:id", progressImageController.getImage);
 progressImageRoutes.post("/", handleUpload, progressImageController.uploadImage);
+progressImageRoutes.put("/:id", handleUpload, progressImageController.updateImage);
 progressImageRoutes.delete("/:id", progressImageController.deleteImage);
 
 export default progressImageRoutes;
