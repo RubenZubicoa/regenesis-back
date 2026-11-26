@@ -6,7 +6,7 @@ import {
   type ProgressImage,
   type ProgressImagePose,
 } from "../entities/ProgressImage";
-import { uploadProgressPhotoToS3 } from "../libs/s3";
+import { signS3Url, uploadProgressPhotoToS3 } from "../libs/s3";
 import * as clientRepository from "../repositories/client.repository";
 import * as progressImageRepository from "../repositories/progressImage.repository";
 
@@ -55,6 +55,14 @@ function withDefaultPose<T extends ProgressImage>(image: T): T {
   };
 }
 
+async function withSignedImage<T extends ProgressImage>(image: T): Promise<T> {
+  const withPose = withDefaultPose(image);
+  return {
+    ...withPose,
+    image: withPose.image ? await signS3Url(withPose.image) : withPose.image,
+  };
+}
+
 async function assertClientExists(clientId: string) {
   const client = await clientRepository.findClientById(clientId);
   if (!client) {
@@ -76,7 +84,7 @@ export async function listImagesByClient(clientId: string) {
   }
   await assertClientExists(clientId);
   const images = await progressImageRepository.findImagesByClient(clientId);
-  return images.map(withDefaultPose);
+  return Promise.all(images.map(withSignedImage));
 }
 
 export async function getImageById(id: string) {
@@ -84,7 +92,7 @@ export async function getImageById(id: string) {
   if (!image) {
     throw Object.assign(new Error("Imagen no encontrada"), { status: 404 });
   }
-  return withDefaultPose(image);
+  return withSignedImage(image);
 }
 
 /**
@@ -128,7 +136,7 @@ export async function uploadProgressImage(
     createdAt: takenAt,
     updatedAt: now,
   });
-  return withDefaultPose(created);
+  return withSignedImage(created);
 }
 
 export async function updateProgressImage(
@@ -179,7 +187,7 @@ export async function updateProgressImage(
   if (!updated) {
     throw Object.assign(new Error("Imagen no encontrada"), { status: 404 });
   }
-  return withDefaultPose(updated);
+  return withSignedImage(updated);
 }
 
 export async function deleteProgressImage(id: string) {

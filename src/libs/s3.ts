@@ -1,4 +1,5 @@
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NodeHttpHandler } from "@smithy/node-http-handler";
 import fs from "fs";
 import https from "https";
@@ -70,7 +71,40 @@ function publicUrl(bucket: string, region: string, key: string) {
   return `https://${bucket}.s3.${region}.amazonaws.com/${encodedKey}`;
 }
 
-/** Sube un fichero de multer a S3 y devuelve la URL pública. */
+function extractS3Key(url: string, bucket: string, region: string): string | null {
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+    const pathname = decodeURIComponent(parsed.pathname.replace(/^\/+/, ""));
+    const virtualHosts = [
+      `${bucket}.s3.${region}.amazonaws.com`.toLowerCase(),
+      `${bucket}.s3.amazonaws.com`.toLowerCase(),
+    ];
+    if (virtualHosts.includes(host)) return pathname || null;
+    if (host === `s3.${region}.amazonaws.com`.toLowerCase() && pathname.startsWith(`${bucket}/`)) {
+      return pathname.slice(bucket.length + 1) || null;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** Firma una URL de S3 privada (fotos de progreso). En Mongo se guarda la URL sin firmar. */
+export async function signS3Url(url?: string | null, expiresIn = 60 * 60 * 24 * 6): Promise<string> {
+  if (!url?.trim()) return "";
+  const { bucket, region } = getS3Config();
+  const key = extractS3Key(url.trim(), bucket, region);
+  if (!key) return url;
+
+  return getSignedUrl(
+    createS3Client(),
+    new GetObjectCommand({ Bucket: bucket, Key: key }),
+    { expiresIn },
+  );
+}
+
+/** Sube un fichero de multer a S3 y devuelve la URL permanente del objeto. */
 export async function uploadToS3(file: Express.Multer.File, kind: S3FolderKind) {
   const { bucket, region } = getS3Config();
   const folder = getFolder(kind);
