@@ -4,7 +4,7 @@ import fs from "fs";
 import type { CreateClientInput, UpdateClientInput } from "../entities/Client";
 import { toPublicClient } from "../entities/Client";
 import { comparePassword, hashPassword } from "../libs/bcrypt";
-import { uploadToCloudinary } from "../libs/cloudinary";
+import { uploadImageToS3 } from "../libs/s3";
 import { signToken } from "../libs/jwt";
 import * as clientRepository from "../repositories/client.repository";
 import * as programRepository from "../repositories/program.repository";
@@ -72,16 +72,16 @@ function cleanTempFile(path?: string) {
   fs.unlink(path, () => undefined);
 }
 
-/** Sube el fichero a Cloudinary o usa una URL ya enviada en el body. */
+/** Sube el fichero a S3 o usa una URL ya enviada en el body. */
 async function resolveAvatarUrl(
   file?: Express.Multer.File,
   fallback?: unknown,
 ): Promise<string | undefined> {
   if (file) {
     try {
-      const secureUrl = await uploadToCloudinary(file);
+      const secureUrl = await uploadImageToS3(file);
       if (!secureUrl) {
-        throw Object.assign(new Error("Cloudinary no devolvió una URL"), { status: 502 });
+        throw Object.assign(new Error("S3 no devolvió una URL"), { status: 502 });
       }
       return secureUrl;
     } catch (err) {

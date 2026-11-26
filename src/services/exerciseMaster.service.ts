@@ -7,7 +7,7 @@ import type {
   ExerciseType,
   UpdateExerciseMasterInput,
 } from "../entities/ExerciseMaster";
-import { uploadToCloudinary } from "../libs/cloudinary";
+import { uploadImageToS3 } from "../libs/s3";
 import * as exerciseCategoryRepository from "../repositories/exerciseCategory.repository";
 import * as exerciseMasterRepository from "../repositories/exerciseMaster.repository";
 
@@ -94,16 +94,16 @@ function cleanTempFile(path?: string) {
   fs.unlink(path, () => undefined);
 }
 
-/** Sube el fichero a Cloudinary o usa una URL ya enviada en el body. */
+/** Sube el fichero a S3 o usa una URL ya enviada en el body. */
 async function resolveImageUrl(
   file?: Express.Multer.File,
   fallback?: unknown,
 ): Promise<string | undefined> {
   if (file) {
     try {
-      const secureUrl = await uploadToCloudinary(file);
+      const secureUrl = await uploadImageToS3(file);
       if (!secureUrl) {
-        throw Object.assign(new Error("Cloudinary no devolvió una URL"), { status: 502 });
+        throw Object.assign(new Error("S3 no devolvió una URL"), { status: 502 });
       }
       return secureUrl;
     } catch (err) {
@@ -238,7 +238,8 @@ export const DEMO_EXERCISE_MASTERS: CreateExerciseMasterInput[] = [
 ];
 
 export async function listExerciseMasters() {
-  return exerciseMasterRepository.findAllExerciseMasters();
+  const masters = await exerciseMasterRepository.findAllExerciseMasters();
+  return masters;
 }
 
 export async function getExerciseMasterById(id: string) {
@@ -266,7 +267,7 @@ export async function createExerciseMaster(
   const category = hasCategoryValue(rawCategory) ? await resolveCategory(rawCategory) : undefined;
   const imageUrl = await resolveImageUrl(file, body.imageUrl);
 
-  return exerciseMasterRepository.insertExerciseMaster({
+  const created = await exerciseMasterRepository.insertExerciseMaster({
     name,
     type,
     ...(imageUrl ? { imageUrl } : {}),
@@ -274,6 +275,7 @@ export async function createExerciseMaster(
     ...(body.explanationUrl ? { explanationUrl: String(body.explanationUrl).trim() } : {}),
     ...(category ? { category } : {}),
   });
+  return created;
 }
 
 export async function updateExerciseMaster(

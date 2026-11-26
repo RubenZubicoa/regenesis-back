@@ -6,7 +6,7 @@ import {
   type ProgressImage,
   type ProgressImagePose,
 } from "../entities/ProgressImage";
-import { uploadToCloudinary } from "../libs/cloudinary";
+import { uploadProgressPhotoToS3 } from "../libs/s3";
 import * as clientRepository from "../repositories/client.repository";
 import * as progressImageRepository from "../repositories/progressImage.repository";
 
@@ -88,7 +88,7 @@ export async function getImageById(id: string) {
 }
 
 /**
- * Sube una imagen a Cloudinary y guarda la URL en la base de datos.
+ * Sube una imagen a S3 y guarda la URL en la base de datos.
  * Requiere que el middleware de multer haya procesado el fichero antes.
  */
 export async function uploadProgressImage(
@@ -104,7 +104,7 @@ export async function uploadProgressImage(
 
   await assertClientExists(clientId);
 
-  const secureUrl = await uploadToCloudinary(file).catch((err: unknown) => {
+  const secureUrl = await uploadProgressPhotoToS3(file).catch((err: unknown) => {
     cleanTempFile(file?.path);
     throw Object.assign(
       new Error(`Error al subir la imagen: ${err instanceof Error ? err.message : err}`),
@@ -115,12 +115,12 @@ export async function uploadProgressImage(
   cleanTempFile(file?.path);
 
   if (!secureUrl) {
-    throw Object.assign(new Error("Cloudinary no devolvió una URL"), { status: 502 });
+    throw Object.assign(new Error("S3 no devolvió una URL"), { status: 502 });
   }
 
   const now = new Date();
   const takenAt = parseCreatedAt(createdAtInput, now);
-  return progressImageRepository.insertImage({
+  const created = await progressImageRepository.insertImage({
     clientId,
     image: secureUrl,
     pose: parsePose(poseInput),
@@ -128,6 +128,7 @@ export async function uploadProgressImage(
     createdAt: takenAt,
     updatedAt: now,
   });
+  return withDefaultPose(created);
 }
 
 export async function updateProgressImage(
@@ -160,7 +161,7 @@ export async function updateProgressImage(
   }
 
   if (input.file) {
-    const secureUrl = await uploadToCloudinary(input.file).catch((err: unknown) => {
+    const secureUrl = await uploadProgressPhotoToS3(input.file).catch((err: unknown) => {
       cleanTempFile(input.file?.path);
       throw Object.assign(
         new Error(`Error al subir la imagen: ${err instanceof Error ? err.message : err}`),
@@ -169,7 +170,7 @@ export async function updateProgressImage(
     });
     cleanTempFile(input.file.path);
     if (!secureUrl) {
-      throw Object.assign(new Error("Cloudinary no devolvió una URL"), { status: 502 });
+      throw Object.assign(new Error("S3 no devolvió una URL"), { status: 502 });
     }
     patch.image = secureUrl;
   }

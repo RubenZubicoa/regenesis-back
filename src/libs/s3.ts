@@ -1,0 +1,102 @@
+import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { NodeHttpHandler } from "@smithy/node-http-handler";
+import fs from "fs";
+import https from "https";
+
+export type S3FolderKind = "photos" | "files" | "progress";
+
+function getS3Config() {
+  const accessKeyId = process.env.AWS_ACCESS_KEY_ID || process.env.AWS_CLAVE_ACCESS_KEY;
+  const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY || process.env.AWS_CLAVE_SECRET_KEY;
+  const region = process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION;
+  const bucket =
+    process.env.AWS_BUCKET_NAME || process.env.AWS_S3_BUCKET || process.env.AWS_BUCKET;
+
+  if (!accessKeyId || !secretAccessKey || !region || !bucket) {
+    throw new Error(
+      "Faltan variables de entorno de AWS S3 (AWS_CLAVE_ACCESS_KEY, AWS_CLAVE_SECRET_KEY, AWS_DEFAULT_REGION, AWS_BUCKET_NAME)",
+    );
+  }
+
+  return {
+    accessKeyId: accessKeyId.trim(),
+    secretAccessKey: secretAccessKey.trim(),
+    region: region.trim(),
+    bucket: bucket.trim(),
+  };
+}
+
+function getFolder(kind: S3FolderKind): string {
+  const envName =
+    kind === "photos"
+      ? "AWS_BUCKET_PHOTOS_FOLDER"
+      : kind === "progress"
+        ? "AWS_BUCKET_PROGRESS_FOLDER"
+        : "AWS_BUCKET_FILES_FOLDER";
+  const folder = process.env[envName];
+
+  if (!folder?.trim()) {
+    throw new Error(`Falta ${envName}`);
+  }
+
+  return folder.trim().replace(/^\/+|\/+$/g, "");
+}
+
+function allowInsecureTls() {
+  const value = process.env.AWS_S3_ALLOW_INSECURE_TLS ?? "";
+  return value === "true" || value === "1";
+}
+
+function createS3Client() {
+  const { accessKeyId, secretAccessKey, region } = getS3Config();
+  return new S3Client({
+    region,
+    credentials: {
+      accessKeyId,
+      secretAccessKey,
+    },
+    ...(allowInsecureTls()
+      ? {
+          requestHandler: new NodeHttpHandler({
+            httpsAgent: new https.Agent({ rejectUnauthorized: false }),
+          }),
+        }
+      : {}),
+  });
+}
+
+function publicUrl(bucket: string, region: string, key: string) {
+  const encodedKey = encodeURIComponent(key).replace(/%2F/g, "/");
+  return `https://${bucket}.s3.${region}.amazonaws.com/${encodedKey}`;
+}
+
+/** Sube un fichero de multer a S3 y devuelve la URL pública. */
+export async function uploadToS3(file: Express.Multer.File, kind: S3FolderKind) {
+  const { bucket, region } = getS3Config();
+  const folder = getFolder(kind);
+  const key = `${folder}/${file.filename}`;
+  const body = fs.createReadStream(file.path);
+
+  await createS3Client().send(
+    new PutObjectCommand({
+      Bucket: bucket,
+      Key: key,
+      Body: body,
+      ContentType: file.mimetype,
+    }),
+  );
+
+  return publicUrl(bucket, region, key);
+}
+
+export async function uploadProgressPhotoToS3(file: Express.Multer.File) {
+  return uploadToS3(file, "progress");
+}
+
+export async function uploadImageToS3(file: Express.Multer.File) {
+  return uploadToS3(file, "photos");
+}
+
+export async function uploadGeneralFileToS3(file: Express.Multer.File) {
+  return uploadToS3(file, "files");
+}
