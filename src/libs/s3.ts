@@ -4,6 +4,8 @@ import { NodeHttpHandler } from "@smithy/node-http-handler";
 import fs from "fs";
 import https from "https";
 
+import { compressImageFile } from "./imageCompressor";
+
 export type S3FolderKind = "photos" | "files" | "progress";
 
 function getS3Config() {
@@ -106,17 +108,18 @@ export async function signS3Url(url?: string | null, expiresIn = 60 * 60 * 24 * 
 
 /** Sube un fichero de multer a S3 y devuelve la URL permanente del objeto. */
 export async function uploadToS3(file: Express.Multer.File, kind: S3FolderKind) {
+  const prepared = kind === "files" ? file : await compressImageFile(file);
   const { bucket, region } = getS3Config();
   const folder = getFolder(kind);
-  const key = `${folder}/${file.filename}`;
-  const body = fs.createReadStream(file.path);
+  const key = `${folder}/${prepared.filename}`;
+  const body = fs.createReadStream(prepared.path);
 
   await createS3Client().send(
     new PutObjectCommand({
       Bucket: bucket,
       Key: key,
       Body: body,
-      ContentType: file.mimetype,
+      ContentType: prepared.mimetype,
     }),
   );
 
