@@ -6,7 +6,7 @@ import {
   type ProgressImage,
   type ProgressImagePose,
 } from "../entities/ProgressImage";
-import { signS3Url, uploadProgressPhotoToS3 } from "../libs/s3";
+import { deleteFromS3, replaceS3Object, signS3Url, uploadProgressPhotoToS3 } from "../libs/s3";
 import * as clientRepository from "../repositories/client.repository";
 import * as progressImageRepository from "../repositories/progressImage.repository";
 
@@ -143,11 +143,14 @@ export async function updateProgressImage(
   id: string,
   input: { pose?: unknown; file?: Express.Multer.File; createdAt?: unknown },
 ) {
-  const current = await getImageById(id);
+  const current = await progressImageRepository.findImageById(id);
+  if (!current) {
+    throw Object.assign(new Error("Imagen no encontrada"), { status: 404 });
+  }
   const hasPose = input.pose != null && String(input.pose).trim() !== "";
   const hasDate = input.createdAt != null && String(input.createdAt).trim() !== "";
   if (!input.file && !hasPose && !hasDate) {
-    return current;
+    return withSignedImage(current);
   }
 
   const patch: {
@@ -187,12 +190,20 @@ export async function updateProgressImage(
   if (!updated) {
     throw Object.assign(new Error("Imagen no encontrada"), { status: 404 });
   }
+  if (patch.image) {
+    await replaceS3Object(current.image, patch.image);
+  }
   return withSignedImage(updated);
 }
 
 export async function deleteProgressImage(id: string) {
+  const current = await progressImageRepository.findImageById(id);
+  if (!current) {
+    throw Object.assign(new Error("Imagen no encontrada"), { status: 404 });
+  }
   const deleted = await progressImageRepository.deleteImageById(id);
   if (!deleted) {
     throw Object.assign(new Error("Imagen no encontrada"), { status: 404 });
   }
+  await deleteFromS3(current.image);
 }

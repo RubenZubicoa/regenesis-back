@@ -7,7 +7,7 @@ import type {
   UpdateFilesAttachmentInput,
 } from "../entities/FilesAttachment";
 import { FILES_ATTACHMENT_FIELDS } from "../entities/FilesAttachment";
-import { resolveFileAttachment } from "../libs/s3";
+import { deleteFromS3, deleteManyFromS3, replaceS3Object, resolveFileAttachment } from "../libs/s3";
 import * as clientRepository from "../repositories/client.repository";
 import * as filesAttachmentRepository from "../repositories/filesAttachment.repository";
 
@@ -192,12 +192,21 @@ export async function updateFilesAttachment(
   if (!updated) {
     throw Object.assign(new Error("Adjuntos no encontrados"), { status: 404 });
   }
+
+  await Promise.all([
+    meal !== undefined ? replaceS3Object(current.meal, meal) : Promise.resolve(),
+    workout !== undefined ? replaceS3Object(current.workout, workout) : Promise.resolve(),
+    shoppingList !== undefined
+      ? replaceS3Object(current.shoppingList, shoppingList)
+      : Promise.resolve(),
+  ]);
+
   return updated;
 }
 
 export async function deleteFilesAttachmentField(id: string, property: unknown) {
   const field = parseFilesAttachmentField(property);
-  await getFilesAttachmentById(id);
+  const current = await getFilesAttachmentById(id);
 
   const updated = await filesAttachmentRepository.updateFilesAttachmentById(id, {
     [field]: "",
@@ -205,12 +214,20 @@ export async function deleteFilesAttachmentField(id: string, property: unknown) 
   if (!updated) {
     throw Object.assign(new Error("Adjuntos no encontrados"), { status: 404 });
   }
+  await deleteFromS3(current[field]);
   return updated;
 }
 
 export async function deleteFilesAttachment(id: string) {
+  const current = await filesAttachmentRepository.findFilesAttachmentById(id);
+  if (!current) {
+    throw Object.assign(new Error("Adjuntos no encontrados"), { status: 404 });
+  }
+
   const deleted = await filesAttachmentRepository.deleteFilesAttachmentById(id);
   if (!deleted) {
     throw Object.assign(new Error("Adjuntos no encontrados"), { status: 404 });
   }
+
+  await deleteManyFromS3([current.meal, current.workout, current.shoppingList]);
 }

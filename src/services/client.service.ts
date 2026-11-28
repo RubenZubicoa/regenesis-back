@@ -4,7 +4,7 @@ import fs from "fs";
 import type { CreateClientInput, UpdateClientInput } from "../entities/Client";
 import { toPublicClient } from "../entities/Client";
 import { comparePassword, hashPassword } from "../libs/bcrypt";
-import { uploadImageToS3 } from "../libs/s3";
+import { deleteFromS3, replaceS3Object, uploadImageToS3 } from "../libs/s3";
 import { signToken } from "../libs/jwt";
 import * as clientRepository from "../repositories/client.repository";
 import * as programRepository from "../repositories/program.repository";
@@ -232,14 +232,22 @@ export async function updateClient(
   if (!updated) {
     throw Object.assign(new Error("Cliente no encontrado"), { status: 404 });
   }
+  if (avatar !== undefined) {
+    await replaceS3Object(current.avatar, avatar);
+  }
   return toPublicClient(updated);
 }
 
 export async function deleteClient(id: string) {
+  const current = await clientRepository.findClientById(id);
+  if (!current) {
+    throw Object.assign(new Error("Cliente no encontrado"), { status: 404 });
+  }
   const deleted = await clientRepository.deleteClientById(id);
   if (!deleted) {
     throw Object.assign(new Error("Cliente no encontrado"), { status: 404 });
   }
+  await deleteFromS3(current.avatar);
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;

@@ -1,4 +1,4 @@
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NodeHttpHandler } from "@smithy/node-http-handler";
 import fs from "fs";
@@ -106,6 +106,30 @@ function extractS3Key(url: string, bucket: string, region: string): string | nul
   } catch {
     return null;
   }
+}
+
+/** Borra un objeto de este bucket. Ignora URLs vacías o que no sean de S3. */
+export async function deleteFromS3(url?: string | null): Promise<void> {
+  if (!url?.trim()) return;
+  const { bucket, region } = getS3Config();
+  const key = extractS3Key(url.trim(), bucket, region);
+  if (!key) return;
+
+  await createS3Client().send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+}
+
+export async function deleteManyFromS3(urls: Array<string | null | undefined>): Promise<void> {
+  const unique = [...new Set(urls.map((url) => url?.trim()).filter(Boolean))] as string[];
+  await Promise.all(unique.map((url) => deleteFromS3(url)));
+}
+
+/** Si la URL anterior es de S3 y ha cambiado, la elimina. */
+export async function replaceS3Object(
+  previous?: string | null,
+  next?: string | null,
+): Promise<void> {
+  if (!previous?.trim() || previous.trim() === (next ?? "").trim()) return;
+  await deleteFromS3(previous);
 }
 
 /** Firma una URL de S3 privada (fotos de progreso). En Mongo se guarda la URL sin firmar. */

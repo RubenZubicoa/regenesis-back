@@ -7,7 +7,7 @@ import type {
   ExerciseType,
   UpdateExerciseMasterInput,
 } from "../entities/ExerciseMaster";
-import { uploadImageToS3 } from "../libs/s3";
+import { deleteFromS3, replaceS3Object, uploadImageToS3 } from "../libs/s3";
 import * as exerciseCategoryRepository from "../repositories/exerciseCategory.repository";
 import * as exerciseMasterRepository from "../repositories/exerciseMaster.repository";
 
@@ -334,14 +334,22 @@ export async function updateExerciseMaster(
   if (!updated) {
     throw Object.assign(new Error("Ejercicio no encontrado"), { status: 404 });
   }
+  if (imageUrl !== undefined || body.imageUrl !== undefined) {
+    await replaceS3Object(current.imageUrl, updated.imageUrl);
+  }
   return updated;
 }
 
 export async function deleteExerciseMaster(id: string) {
+  const current = await exerciseMasterRepository.findExerciseMasterById(id);
+  if (!current) {
+    throw Object.assign(new Error("Ejercicio no encontrado"), { status: 404 });
+  }
   const deleted = await exerciseMasterRepository.deleteExerciseMasterById(id);
   if (!deleted) {
     throw Object.assign(new Error("Ejercicio no encontrado"), { status: 404 });
   }
+  await deleteFromS3(current.imageUrl);
 }
 
 /** Inserta ejercicios maestros demo si la colección está vacía. */
