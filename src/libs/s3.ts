@@ -3,6 +3,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NodeHttpHandler } from "@smithy/node-http-handler";
 import fs from "fs";
 import https from "https";
+import path from "path";
 
 import { compressImageFile } from "./imageCompressor";
 
@@ -73,6 +74,21 @@ function publicUrl(bucket: string, region: string, key: string) {
   return `https://${bucket}.s3.${region}.amazonaws.com/${encodedKey}`;
 }
 
+function s3FileName(file: Express.Multer.File): string {
+  const original = path.basename(file.originalname || file.filename || "archivo");
+  const parsed = path.parse(original);
+  const compressedExt = path.extname(file.filename || "");
+  const ext = compressedExt || parsed.ext;
+  const name =
+    (parsed.name || "archivo")
+      .replace(/[\u0000-\u001f<>:"|?*\\/]/g, "-")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 150) || "archivo";
+  const normalizedExt = ext ? (ext.startsWith(".") ? ext : `.${ext}`) : "";
+  return `${name}${normalizedExt}`;
+}
+
 function extractS3Key(url: string, bucket: string, region: string): string | null {
   try {
     const parsed = new URL(url);
@@ -111,7 +127,8 @@ export async function uploadToS3(file: Express.Multer.File, kind: S3FolderKind) 
   const prepared = kind === "files" ? file : await compressImageFile(file);
   const { bucket, region } = getS3Config();
   const folder = getFolder(kind);
-  const key = `${folder}/${prepared.filename}`;
+  const objectName = s3FileName(prepared);
+  const key = `${folder}/${objectName}`;
   const body = fs.createReadStream(prepared.path);
 
   await createS3Client().send(
@@ -120,6 +137,7 @@ export async function uploadToS3(file: Express.Multer.File, kind: S3FolderKind) 
       Key: key,
       Body: body,
       ContentType: prepared.mimetype,
+      ContentDisposition: `inline; filename="${objectName.replace(/"/g, "")}"`,
     }),
   );
 
@@ -136,4 +154,32 @@ export async function uploadImageToS3(file: Express.Multer.File) {
 
 export async function uploadGeneralFileToS3(file: Express.Multer.File) {
   return uploadToS3(file, "files");
+}
+
+/** Sube el adjunto a S3 o usa una URL ya enviada en el body. */
+export async function resolveFileAttachment(
+  file?: Express.Multer.File,
+  fallback?: unknown,
+): Promise<string | undefined> {
+  if (file) {
+    try {
+      const url = await uploadGeneralFileToS3(file);
+      if (!url) {
+        throw Object.assign(new Error("S3 no devolvió una URL"), { status: 502 });
+      }
+      return url;
+    } catch (err) {
+      throw Object.assign(
+        new Error(`Error al subir el archivo: ${err instanceof Error ? err.message : err}`),
+        { status: 502 },
+      );
+    } finally {
+      if (file.path) fs.unlink(file.path, () => undefined);
+    }
+  }
+
+  if (typeof fallback === "string" && fallback.trim()) {
+    return fallback.trim();
+  }
+  return undefined;
 }
