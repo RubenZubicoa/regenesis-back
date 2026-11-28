@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
-import upload from "../libs/multer";
+import upload, { uploadAttachment } from "../libs/multer";
 
 export function uploadProductImages(req: Request, res: Response, next: NextFunction) {
   const contentType = req.headers["content-type"] ?? "";
@@ -88,6 +88,37 @@ export function uploadExerciseImage(req: Request, res: Response, next: NextFunct
   upload.single("image")(req, res, (err: unknown) => {
     if (err) {
       const message = err instanceof Error ? err.message : "Error al subir la imagen";
+      return res.status(400).json({ message });
+    }
+    next();
+  });
+}
+
+/** Adjuntos del cliente: campos "meal", "workout" y "shoppingList". */
+export function uploadFilesAttachment(req: Request, res: Response, next: NextFunction) {
+  const contentType = req.headers["content-type"] ?? "";
+
+  if (!contentType.includes("multipart/form-data")) {
+    return res.status(400).json({
+      message: "Debes enviar FormData (multipart/form-data) con los archivos adjuntos.",
+    });
+  }
+
+  if (!contentType.includes("boundary=")) {
+    return res.status(400).json({
+      message:
+        'Content-Type inválido. Usa FormData y no establezcas "Content-Type" manualmente; el cliente debe incluir el boundary automáticamente.',
+    });
+  }
+
+  uploadAttachment.fields([
+    { name: "meal", maxCount: 1 },
+    { name: "workout", maxCount: 1 },
+    { name: "worlout", maxCount: 1 },
+    { name: "shoppingList", maxCount: 1 },
+  ])(req, res, (err: unknown) => {
+    if (err) {
+      const message = err instanceof Error ? err.message : "Error al subir el archivo";
       return res.status(400).json({ message });
     }
     next();
