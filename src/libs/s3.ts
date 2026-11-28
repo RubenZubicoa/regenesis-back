@@ -178,7 +178,7 @@ export async function resolveFileAttachment(
     }
   }
 
-  if (typeof fallback === "string" && fallback.trim()) {
+  if (typeof fallback === "string") {
     return fallback.trim();
   }
   return undefined;

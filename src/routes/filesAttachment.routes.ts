@@ -23,6 +23,10 @@ filesAttachmentRoutes.put(
   uploadFilesAttachment,
   filesAttachmentController.updateFilesAttachment,
 );
+filesAttachmentRoutes.delete(
+  "/:id/:property",
+  filesAttachmentController.deleteFilesAttachmentField,
+);
 filesAttachmentRoutes.delete("/:id", filesAttachmentController.deleteFilesAttachment);
 
 export default filesAttachmentRoutes;

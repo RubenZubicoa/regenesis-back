@@ -195,6 +195,19 @@ export async function updateFilesAttachment(
   return updated;
 }
 
+export async function deleteFilesAttachmentField(id: string, property: unknown) {
+  const field = parseFilesAttachmentField(property);
+  await getFilesAttachmentById(id);
+
+  const updated = await filesAttachmentRepository.updateFilesAttachmentById(id, {
+    [field]: "",
+  });
+  if (!updated) {
+    throw Object.assign(new Error("Adjuntos no encontrados"), { status: 404 });
+  }
+  return updated;
+}
+
 export async function deleteFilesAttachment(id: string) {
   const deleted = await filesAttachmentRepository.deleteFilesAttachmentById(id);
   if (!deleted) {

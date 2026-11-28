@@ -119,6 +119,18 @@ export async function updateFilesAttachment(req: Request, res: Response, next: N
   }
 }
 
+export async function deleteFilesAttachmentField(req: Request, res: Response, next: NextFunction) {
+  try {
+    const record = await filesAttachmentService.deleteFilesAttachmentField(
+      req.params.id as string,
+      req.params.property,
+    );
+    res.json(record);
+  } catch (err) {
+    sendServiceError(err, res, next);
+  }
+}
+
 export async function deleteFilesAttachment(req: Request, res: Response, next: NextFunction) {
   try {
     await filesAttachmentService.deleteFilesAttachment(req.params.id as string);
