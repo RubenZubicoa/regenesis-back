@@ -108,11 +108,29 @@ function extractS3Key(url: string, bucket: string, region: string): string | nul
   }
 }
 
-/** Borra un objeto de este bucket. Ignora URLs vacías o que no sean de S3. */
+function isCloudinaryUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === "cloudinary.com" || host.endsWith(".cloudinary.com");
+  } catch {
+    return url.toLowerCase().includes("cloudinary.com");
+  }
+}
+
+/** Borra un objeto de este bucket. Si es Cloudinary, avisa y no interrumpe el borrado. */
 export async function deleteFromS3(url?: string | null): Promise<void> {
   if (!url?.trim()) return;
+  const trimmed = url.trim();
+
+  if (isCloudinaryUrl(trimmed)) {
+    console.warn(
+      `[S3] El archivo está en Cloudinary y no se puede borrar en AWS. Se continúa con el borrado en base de datos: ${trimmed}`,
+    );
+    return;
+  }
+
   const { bucket, region } = getS3Config();
-  const key = extractS3Key(url.trim(), bucket, region);
+  const key = extractS3Key(trimmed, bucket, region);
   if (!key) return;
 
   await createS3Client().send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
