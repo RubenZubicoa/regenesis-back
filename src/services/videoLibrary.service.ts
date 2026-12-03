@@ -6,7 +6,7 @@ import type {
 import * as videoLibraryRepository from "../repositories/videoLibrary.repository";
 
 const REQUIRED_FIELDS: (keyof CreateVideoLibraryInput)[] = ["category", "icon", "tone"];
-const ITEM_REQUIRED_FIELDS: (keyof VideoLibraryItem)[] = ["title", "type", "length", "phase", "url"];
+const ITEM_REQUIRED_FIELDS: (keyof VideoLibraryItem)[] = ["title", "type", "length", "url"];
 const ITEM_TYPES = new Set<VideoLibraryItem["type"]>(["Vídeo", "PDF"]);
 const TONES = new Set<CreateVideoLibraryInput["tone"]>(["gold", "primary", "purple"]);
 
@@ -31,16 +31,6 @@ function assertTone(value: unknown): CreateVideoLibraryInput["tone"] {
     throw Object.assign(new Error('tone debe ser "gold", "primary" o "purple"'), { status: 400 });
   }
   return tone as CreateVideoLibraryInput["tone"];
-}
-
-function assertPhase(value: unknown, field = "phase"): number {
-  const phase = Number(value);
-  if (!Number.isInteger(phase) || phase < 1) {
-    throw Object.assign(new Error(`${field} debe ser un entero mayor o igual a 1`), {
-      status: 400,
-    });
-  }
-  return phase;
 }
 
 function assertItems(value: unknown): VideoLibraryItem[] {
@@ -76,23 +66,17 @@ function assertItems(value: unknown): VideoLibraryItem[] {
       title: String(item.title).trim(),
       type: type as VideoLibraryItem["type"],
       length: String(item.length).trim(),
-      phase: assertPhase(item.phase, `items[${index}].phase`),
       url: String(item.url).trim(),
     };
   });
 }
 
-function parsePhaseFilter(value: unknown): number | undefined {
-  if (value === undefined || value === null || value === "") return undefined;
-  return assertPhase(value);
+export async function listVideoLibraries() {
+  return videoLibraryRepository.findAllVideoLibraries();
 }
 
-export async function listVideoLibraries(phase?: unknown) {
-  return videoLibraryRepository.findAllVideoLibraries(parsePhaseFilter(phase));
-}
-
-export async function getVideoLibraryById(id: string, phase?: unknown) {
-  const library = await videoLibraryRepository.findVideoLibraryById(id, parsePhaseFilter(phase));
+export async function getVideoLibraryById(id: string) {
+  const library = await videoLibraryRepository.findVideoLibraryById(id);
   if (!library) {
     throw Object.assign(new Error("Categoría de videoteca no encontrada"), { status: 404 });
   }

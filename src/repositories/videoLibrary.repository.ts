@@ -12,39 +12,15 @@ function collection(): Collection<VideoLibraryCategory> {
   return database.collection<VideoLibraryCategory>(VIDEO_LIBRARY_COLLECTION);
 }
 
-function filterItemsByPhase(
-  docs: WithId<VideoLibraryCategory>[],
-  phase: number,
-): WithId<VideoLibraryCategory>[] {
-  return docs
-    .map((doc) => ({
-      ...doc,
-      items: (doc.items ?? []).filter((item) => item.phase === phase),
-    }))
-    .filter((doc) => doc.items.length > 0);
-}
-
-export async function findAllVideoLibraries(
-  phase?: number,
-): Promise<WithId<VideoLibraryCategory>[]> {
-  const filter = phase !== undefined ? { "items.phase": phase } : {};
-  const docs = await collection().find(filter).sort({ category: 1 }).toArray();
-  if (phase === undefined) return docs;
-  return filterItemsByPhase(docs, phase);
+export async function findAllVideoLibraries(): Promise<WithId<VideoLibraryCategory>[]> {
+  return collection().find().sort({ category: 1 }).toArray();
 }
 
 export async function findVideoLibraryById(
   id: string,
-  phase?: number,
 ): Promise<WithId<VideoLibraryCategory> | null> {
   if (!ObjectId.isValid(id)) return null;
-  const doc = await collection().findOne({ _id: new ObjectId(id) });
-  if (!doc) return null;
-  if (phase === undefined) return doc;
-  return {
-    ...doc,
-    items: (doc.items ?? []).filter((item) => item.phase === phase),
-  };
+  return collection().findOne({ _id: new ObjectId(id) });
 }
 
 export async function findVideoLibraryByCategory(

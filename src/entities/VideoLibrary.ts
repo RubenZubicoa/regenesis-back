@@ -4,7 +4,6 @@ export type VideoLibraryItem = {
     title: string;
     type: 'Vídeo' | 'PDF';
     length: string;
-    phase: number;
     url: string;
 };
 

@@ -20,8 +20,8 @@ export interface Client {
   endDate: string;
   week: number;
   totalWeeks: number;
-  phase: number;
-  totalPhases: number;
+  /** Si el cliente puede usar la app. */
+  isActive: boolean;
   avatar: string;
 }
 
@@ -37,12 +37,16 @@ export type ClientPublic = Omit<Client, "contraseña">;
 /** Serializa el cliente ocultando la contraseña y calculando semana actual. */
 export function toPublicClient(client: Client): ClientPublic {
   const { contraseña: _password, ...rest } = client;
-  const hasDates = Boolean(rest.startDate && rest.endDate);
-  if (!hasDates) return rest;
+  const publicClient: ClientPublic = {
+    ...rest,
+    isActive: rest.isActive !== false,
+  };
+  const hasDates = Boolean(publicClient.startDate && publicClient.endDate);
+  if (!hasDates) return publicClient;
 
   return {
-    ...rest,
-    totalWeeks: getTotalWeeks(rest.startDate, rest.endDate),
-    week: getCurrentWeek(rest.startDate, rest.endDate),
+    ...publicClient,
+    totalWeeks: getTotalWeeks(publicClient.startDate, publicClient.endDate),
+    week: getCurrentWeek(publicClient.startDate, publicClient.endDate),
   };
 }

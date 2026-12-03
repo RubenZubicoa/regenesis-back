@@ -67,6 +67,17 @@ async function assertProgramExists(programId: ObjectId) {
   return program;
 }
 
+function parseBoolean(value: unknown, fallback: boolean): boolean {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value === 1;
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === "true" || normalized === "1") return true;
+    if (normalized === "false" || normalized === "0") return false;
+  }
+  return fallback;
+}
+
 function cleanTempFile(path?: string) {
   if (!path) return;
   fs.unlink(path, () => undefined);
@@ -123,6 +134,10 @@ export async function loginClient(email: string, contraseña: string) {
     throw Object.assign(new Error("Correo o contraseña incorrectos"), { status: 401 });
   }
 
+  if (client.isActive === false) {
+    throw Object.assign(new Error("Tu cuenta está desactivada"), { status: 403 });
+  }
+
   return {
     token: signToken({
       sub: client._id.toHexString(),
@@ -167,8 +182,7 @@ export async function createClient(
     endDate: body.endDate!,
     week: getCurrentWeek(body.startDate!, body.endDate!),
     totalWeeks: getTotalWeeks(body.startDate!, body.endDate!),
-    phase: body.phase ?? 1,
-    totalPhases: body.totalPhases ?? 3,
+    isActive: parseBoolean(body.isActive, true),
     avatar,
   };
 
@@ -204,6 +218,8 @@ export async function updateClient(
   delete update.avatar;
   delete (update as Record<string, unknown>).password;
   delete (update as Record<string, unknown>).contrasena;
+  delete (update as Record<string, unknown>).phase;
+  delete (update as Record<string, unknown>).totalPhases;
   const password = pickPassword(body as Record<string, unknown>);
   if (typeof password === "string" && password.length > 0) {
     update.contraseña = await hashPassword(password);
@@ -215,8 +231,9 @@ export async function updateClient(
     await assertProgramExists(programId);
     update.program = programId;
   }
-  if (update.phase !== undefined) update.phase = Number(update.phase);
-  if (update.totalPhases !== undefined) update.totalPhases = Number(update.totalPhases);
+  if (body.isActive !== undefined) {
+    update.isActive = parseBoolean(body.isActive, current.isActive !== false);
+  }
 
   const nextStart = String(update.startDate ?? current.startDate);
   const nextEnd = String(update.endDate ?? current.endDate);
@@ -398,8 +415,7 @@ export async function seedDemoClientIfEmpty() {
     endDate: "2026-09-03",
     week: 6,
     totalWeeks: 12,
-    phase: 2,
-    totalPhases: 3,
+    isActive: true,
     avatar:
       "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&h=200&fit=crop&crop=face",
   });

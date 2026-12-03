@@ -130,8 +130,7 @@ async function main() {
         endDate,
         week: currentProgramWeek,
         totalWeeks: getCurrentWeek(startDate, endDate, addDays(monthStart, 119)),
-        phase: 1,
-        totalPhases: 3,
+        isActive: true,
         avatar: demo.avatar,
       };
       await clientsCol.insertOne(doc);

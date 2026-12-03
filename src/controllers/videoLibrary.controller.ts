@@ -22,7 +22,7 @@ function sendServiceError(err: unknown, res: Response, next: NextFunction) {
 
 export async function listVideoLibraries(req: Request, res: Response, next: NextFunction) {
   try {
-    const libraries = await videoLibraryService.listVideoLibraries(req.query.phase);
+    const libraries = await videoLibraryService.listVideoLibraries();
     res.json(libraries);
   } catch (err) {
     sendServiceError(err, res, next);
@@ -31,10 +31,7 @@ export async function listVideoLibraries(req: Request, res: Response, next: Next
 
 export async function getVideoLibrary(req: Request, res: Response, next: NextFunction) {
   try {
-    const library = await videoLibraryService.getVideoLibraryById(
-      req.params.id as string,
-      req.query.phase,
-    );
+    const library = await videoLibraryService.getVideoLibraryById(req.params.id as string);
     res.json(library);
   } catch (err) {
     sendServiceError(err, res, next);
